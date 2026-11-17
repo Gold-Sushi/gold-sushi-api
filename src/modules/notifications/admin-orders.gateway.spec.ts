@@ -151,6 +151,24 @@ describe('AdminOrdersGateway', () => {
     expect(client.disconnect).toHaveBeenCalledWith(true);
   });
 
+  it('keeps a long-lived (30d) token connected until it actually expires', async () => {
+    const { gateway } = build();
+    const thirtyDays = 30 * 24 * 3600;
+    const client = mockSocket({ auth: { token: tokenFor(UserRole.Admin, thirtyDays) } });
+
+    await gateway.authenticate(client);
+    jest.useFakeTimers();
+    gateway.handleConnection(client);
+
+    // Past the 32-bit setTimeout cap (~24.8 days), still connected.
+    jest.advanceTimersByTime(25 * 24 * 3600 * 1000);
+    expect(client.disconnect).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(5 * 24 * 3600 * 1000 + 1000);
+    expect(client.emit).toHaveBeenCalledWith('error', { message: 'Token expired' });
+    expect(client.disconnect).toHaveBeenCalledWith(true);
+  });
+
   it('broadcasts a trimmed order payload without user secrets', () => {
     const { gateway, to, emit } = build();
     const order = {

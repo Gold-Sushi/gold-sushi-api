@@ -15,6 +15,9 @@ import { AdminOrderNotificationDto } from './dto/admin-order-notification.dto';
 
 export const ADMINS_ROOM = 'admins';
 
+// Largest delay setTimeout accepts; Node treats anything above it as 1 ms.
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
 export enum AdminOrderEvent {
   New = 'order:new',
   Paid = 'order:paid',
@@ -100,15 +103,27 @@ export class AdminOrdersGateway
 
     const exp: number | undefined = client.data.user?.exp;
     if (exp) {
-      const msLeft = exp * 1000 - Date.now();
-      this.expiryTimers.set(
-        client.id,
-        setTimeout(() => {
-          client.emit('error', { message: 'Token expired' });
-          client.disconnect(true);
-        }, Math.max(msLeft, 0)),
-      );
+      this.scheduleExpiry(client, exp * 1000);
     }
+  }
+
+  /**
+   * Disconnects the client at `expiresAt` (epoch ms). setTimeout delays are
+   * capped at 2^31-1 ms (~24.8 days) and anything longer fires immediately,
+   * so long-lived tokens are waited out in chunks that fit.
+   */
+  private scheduleExpiry(client: Socket, expiresAt: number) {
+    const msLeft = Math.max(expiresAt - Date.now(), 0);
+    const timer = setTimeout(() => {
+      if (expiresAt > Date.now()) {
+        this.scheduleExpiry(client, expiresAt);
+        return;
+      }
+      this.expiryTimers.delete(client.id);
+      client.emit('error', { message: 'Token expired' });
+      client.disconnect(true);
+    }, Math.min(msLeft, MAX_TIMEOUT_MS));
+    this.expiryTimers.set(client.id, timer);
   }
 
   handleDisconnect(client: Socket) {
