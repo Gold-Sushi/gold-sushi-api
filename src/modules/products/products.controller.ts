@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ProductResponseDto } from './dto/product-response.dto';
 import { ProductsService } from './products.service';
 
@@ -58,9 +58,10 @@ export class ProductsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List all products' })
-  async getAllItems(): Promise<ProductResponseDto[]> {
-    return this.productsService.getAll();
+  @ApiOperation({ summary: 'List all products, optionally filtered by name' })
+  @ApiQuery({ name: 'search', required: false, description: 'Case-insensitive partial match on product title' })
+  async getAllItems(@Query('search') search?: string): Promise<ProductResponseDto[]> {
+    return this.productsService.getAll(search);
   }
 
   @Get('unassigned')

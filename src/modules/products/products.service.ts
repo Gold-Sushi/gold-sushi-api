@@ -13,7 +13,7 @@ import { ProductEntity } from './entities/product.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { plainToInstance } from 'class-transformer';
 import { ProductResponseDto } from './dto/product-response.dto';
-import { IsNull, Repository } from 'typeorm';
+import { ILike, IsNull, Repository } from 'typeorm';
 
 @Injectable()
 export class ProductsService {
@@ -114,9 +114,13 @@ export class ProductsService {
     }
   }
 
-  async getAll(): Promise<ProductResponseDto[]> {
+  async getAll(search?: string): Promise<ProductResponseDto[]> {
+    const term = search?.trim();
     const items = await this.productRepository.find({
       relations: ['category'],
+      where: term
+        ? { title: ILike(`%${term.replace(/[\\%_]/g, '\\$&')}%`) }
+        : undefined,
     });
 
     return plainToInstance(ProductResponseDto, items);
